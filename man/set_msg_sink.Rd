@@ -39,7 +39,7 @@ emit execution-graph node events through the sink with these extra fields:
 \item \code{node_id}: character. Unique id of the execution-graph node.
 \item \code{parent_id}: character or \code{NA}. Parent node id (for nesting).
 \item \code{kind}: character. Node kind (e.g. \code{"tune"}, \code{"grid_cell"}, \code{"train_alg"}).
-\item \code{status}: character. \code{"start"}, \code{"update"}, \code{"done"}, \code{"error"}, or
+\item \code{status}: character. \code{"start"}, \code{"update"}, \code{"completed"}, \code{"failed"}, or
 \code{"aborted"}.
 \item \code{current}, \code{total}: integer or \code{NA}. Progress counters.
 \item \code{label}: character. Display label without the counts (e.g. \code{"Tuning"}).

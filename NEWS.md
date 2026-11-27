@@ -1,5 +1,6 @@
 # rtemis.core 0.5.0
 
+- `progress_end()` takes the status `"completed"`, `"failed"`, or `"aborted"`, and the progress events of the message sink carry the same words; a completed run's line reads `completed in`.
 - The `prop_*` factories follow one grammar: one factory per JSON Schema node, one argument per keyword, and containers by composition.
 - New structural factories: `prop_array()`, `prop_map()`, `prop_struct()`, `prop_table()`, `prop_factor()`, `prop_union()`, `prop_matrix()`, `prop_instance()`, and `prop_any()`.
 - New `prop_datetime()` declares a `POSIXct` date-time, written as an RFC 3339 string in UTC.

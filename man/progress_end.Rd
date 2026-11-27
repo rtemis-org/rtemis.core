@@ -4,12 +4,12 @@
 \alias{progress_end}
 \title{End a progress node}
 \usage{
-progress_end(handle, status = c("done", "error", "aborted"))
+progress_end(handle, status = c("completed", "failed", "aborted"))
 }
 \arguments{
 \item{handle}{\code{rtemis_progress} handle from \code{\link[=progress_begin]{progress_begin()}}.}
 
-\item{status}{Character: \code{"done"}, \code{"error"}, or \code{"aborted"}.}
+\item{status}{Character: \code{"completed"}, \code{"failed"}, or \code{"aborted"}.}
 }
 \value{
 NULL invisibly.
@@ -23,15 +23,15 @@ closed handle.
 }
 \details{
 In \code{"ansi"} mode, including noninteractive and knitted runs, only the
-outermost end prints a permanent completion line (\verb{label n/total done in 0:41}).
+outermost end prints a permanent completion line (\verb{label n/total completed in 0:41}).
 Inner-level ends redraw the remaining breadcrumb in interactive sessions
 outside knitting.
 Non-\code{"ansi"} output prints a completion line per handle.
 
 When nested loops complete uniformly, the completion line reports them as
-a multiplication chain, e.g. \verb{Outer 2/2 x Tuning 24/24 done in 0:41}. A
+a multiplication chain, e.g. \verb{Outer 2/2 x Tuning 24/24 completed in 0:41}. A
 nested level is included only when every one of its runs completed with
-\code{status = "done"}, reached its total, and had the same label and total as
+\code{status = "completed"}, reached its total, and had the same label and total as
 its sibling runs; otherwise the chain is omitted rather than reporting a
 misleading count. Deeper nesting chains recursively.
 }

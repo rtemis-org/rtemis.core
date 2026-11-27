@@ -134,7 +134,7 @@ glyph_times <- "\u00D7" # multiplication sign (completed-children chain)
 #' hands it to `.msg_to_sink()`. Fires regardless of verbosity.
 #'
 #' @param handle `rtemis_progress` handle.
-#' @param status Character: `"start"`, `"update"`, `"done"`, `"error"`, or
+#' @param status Character: `"start"`, `"update"`, `"completed"`, `"failed"`, or
 #'   `"aborted"`.
 #'
 #' @return Logical: TRUE if a sink consumed the event, FALSE if no sink is
@@ -333,7 +333,7 @@ glyph_times <- "\u00D7" # multiplication sign (completed-children chain)
 #' to completion - followed by the (already validated) segments of its own
 #' children, so deeper nesting chains recursively.
 #'
-#' @param handle `rtemis_progress` handle, ending with `status = "done"`.
+#' @param handle `rtemis_progress` handle, ending with `status = "completed"`.
 #'
 #' @return List of `list(label, total)` segments, or NULL when the handle
 #'   cannot be summarized honestly (indeterminate or incomplete).
@@ -365,7 +365,7 @@ glyph_times <- "\u00D7" # multiplication sign (completed-children chain)
 #' first completed child, kept only while every subsequent child run
 #' reports identical segments (same label, same total, same nested chain).
 #' Any inconsistency - varying totals, sibling labels, indeterminate or
-#' partially completed children, non-`"done"` ends - invalidates the summary,
+#' partially completed children, non-`"completed"` ends - invalidates the summary,
 #' so the parent's completion line never claims a multiplication that did not
 #' happen.
 #'
@@ -379,7 +379,7 @@ glyph_times <- "\u00D7" # multiplication sign (completed-children chain)
 #' @keywords internal
 #' @noRd
 .progress_record_child <- function(parent, child, status) {
-  segments <- if (status == "done") .progress_segments(child) else NULL
+  segments <- if (status == "completed") .progress_segments(child) else NULL
   cs <- parent[["child_summary"]]
   if (is.null(segments)) {
     parent[["child_summary"]] <- list(valid = FALSE)
@@ -398,7 +398,7 @@ glyph_times <- "\u00D7" # multiplication sign (completed-children chain)
 #' `child_summary` is valid - see `.progress_record_child()`.
 #'
 #' @param handle `rtemis_progress` handle (already closed).
-#' @param status Character: `"done"`, `"error"`, or `"aborted"`.
+#' @param status Character: `"completed"`, `"failed"`, or `"aborted"`.
 #'
 #' @return NULL invisibly.
 #'
@@ -410,7 +410,7 @@ glyph_times <- "\u00D7" # multiplication sign (completed-children chain)
   counts <- .progress_counts(handle[["current"]], handle[["total"]])
   chain <- ""
   cs <- handle[["child_summary"]]
-  if (status == "done" && is.list(cs) && isTRUE(cs[["valid"]])) {
+  if (status == "completed" && is.list(cs) && isTRUE(cs[["valid"]])) {
     chain <- paste(
       vapply(
         cs[["segments"]],
@@ -431,12 +431,12 @@ glyph_times <- "\u00D7" # multiplication sign (completed-children chain)
       collapse = ""
     )
   }
-  if (status == "done") {
+  if (status == "completed") {
     # glyph <- glyph_success
     glyph <- checkmark(col = NULL, output_type = handle[["output_type"]])
     # col <- col_success
     col <- NULL
-    verb <- "done in"
+    verb <- "completed in"
   } else {
     glyph <- glyph_error
     col <- col_error
@@ -756,20 +756,20 @@ progress_update <- function(
 #' closed handle.
 #'
 #' In `"ansi"` mode, including noninteractive and knitted runs, only the
-#' outermost end prints a permanent completion line (`label n/total done in 0:41`).
+#' outermost end prints a permanent completion line (`label n/total completed in 0:41`).
 #' Inner-level ends redraw the remaining breadcrumb in interactive sessions
 #' outside knitting.
 #' Non-`"ansi"` output prints a completion line per handle.
 #'
 #' When nested loops complete uniformly, the completion line reports them as
-#' a multiplication chain, e.g. `Outer 2/2 x Tuning 24/24 done in 0:41`. A
+#' a multiplication chain, e.g. `Outer 2/2 x Tuning 24/24 completed in 0:41`. A
 #' nested level is included only when every one of its runs completed with
-#' `status = "done"`, reached its total, and had the same label and total as
+#' `status = "completed"`, reached its total, and had the same label and total as
 #' its sibling runs; otherwise the chain is omitted rather than reporting a
 #' misleading count. Deeper nesting chains recursively.
 #'
 #' @param handle `rtemis_progress` handle from [progress_begin()].
-#' @param status Character: `"done"`, `"error"`, or `"aborted"`.
+#' @param status Character: `"completed"`, `"failed"`, or `"aborted"`.
 #'
 #' @return NULL invisibly.
 #'
@@ -781,7 +781,7 @@ progress_update <- function(
 #' h <- progress_begin(2L, label = "Fitting", output_type = "plain")
 #' progress_update(h)
 #' progress_end(h)
-progress_end <- function(handle, status = c("done", "error", "aborted")) {
+progress_end <- function(handle, status = c("completed", "failed", "aborted")) {
   status <- match.arg(status)
   if (!inherits(handle, "rtemis_progress")) {
     abort(
@@ -845,7 +845,7 @@ progress_end <- function(handle, status = c("done", "error", "aborted")) {
 #' element: begins a progress node, ticks once per element, and ends the
 #' node. Nested calls produce a nested breadcrumb on the console (and
 #' `parent_id`-chained sink events). If `fn` throws, the node is ended with
-#' `status = "error"` before the condition propagates, so nested wrappers
+#' `status = "failed"` before the condition propagates, so nested wrappers
 #' unwind cleanly.
 #'
 #' `message()` and `warning()` conditions signalled by `fn` (or anything it
@@ -907,7 +907,7 @@ progress_lapply <- function(
   completed <- FALSE
   on.exit(
     if (!completed) {
-      progress_end(handle, status = "error")
+      progress_end(handle, status = "failed")
     },
     add = TRUE
   )
@@ -921,7 +921,7 @@ progress_lapply <- function(
       # handler does not touch the condition, so normal handling proceeds.
       #
       # `error` and `interrupt` are handled here rather than left to the
-      # `progress_end(status = "error")` in `on.exit()` above: R's default
+      # `progress_end(status = "failed")` in `on.exit()` above: R's default
       # error printer writes the message at the point the condition is
       # signaled, *before* the stack unwinds, so an on-exit clear runs too
       # late and the error text lands appended to the frame ("... 1/6Error:").
@@ -940,7 +940,7 @@ progress_lapply <- function(
     ...
   )
   completed <- TRUE
-  progress_end(handle, status = "done")
+  progress_end(handle, status = "completed")
   out
 }
 

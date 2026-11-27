@@ -49,7 +49,7 @@ Drop-in replacement for \code{\link[=lapply]{lapply()}} that reports progress af
 element: begins a progress node, ticks once per element, and ends the
 node. Nested calls produce a nested breadcrumb on the console (and
 \code{parent_id}-chained sink events). If \code{fn} throws, the node is ended with
-\code{status = "error"} before the condition propagates, so nested wrappers
+\code{status = "failed"} before the condition propagates, so nested wrappers
 unwind cleanly.
 }
 \details{

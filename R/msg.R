@@ -515,7 +515,7 @@ msgdone <- function(caller = NULL, call_depth = 1, caller_id = 1, sep = " ") {
 #' - `node_id`: character. Unique id of the execution-graph node.
 #' - `parent_id`: character or `NA`. Parent node id (for nesting).
 #' - `kind`: character. Node kind (e.g. `"tune"`, `"grid_cell"`, `"train_alg"`).
-#' - `status`: character. `"start"`, `"update"`, `"done"`, `"error"`, or
+#' - `status`: character. `"start"`, `"update"`, `"completed"`, `"failed"`, or
 #'   `"aborted"`.
 #' - `current`, `total`: integer or `NA`. Progress counters.
 #' - `label`: character. Display label without the counts (e.g. `"Tuning"`).
