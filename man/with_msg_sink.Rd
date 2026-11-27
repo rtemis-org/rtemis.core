@@ -23,7 +23,7 @@ captured <- list()
 with_msg_sink(
   function(m) captured[[length(captured) + 1L]] <<- m,
   {
-    # any msg() / msg0() / msgstart() / msgdone() calls in here are captured
+    # any msg() / msg0() / msgstart() / msgend() calls in here are captured
   }
 )
 }

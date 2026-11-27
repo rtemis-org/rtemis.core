@@ -306,8 +306,12 @@ test_that("knitted noninteractive runs retain structured progress events", {
   })
   expect_identical(result, list(1L, 2L))
   expect_identical(
+    vapply(events, function(event) event[["phase"]], character(1L)),
+    c("start", "update", "update", "end")
+  )
+  expect_identical(
     vapply(events, function(event) event[["status"]], character(1L)),
-    c("start", "update", "update", "completed")
+    c("running", "running", "running", "completed")
   )
   expect_equal(events[[4L]][["current"]], 2L)
   expect_equal(events[[4L]][["total"]], 2L)
@@ -500,13 +504,15 @@ test_that("progress events emit enriched sink envelopes with parent chaining", {
     })
   )
   expect_length(captured, 6L)
+  phases <- vapply(captured, function(m) m[["phase"]], character(1L))
+  expect_equal(phases, c("start", "start", "update", "end", "update", "end"))
   statuses <- vapply(captured, function(m) m[["status"]], character(1L))
   expect_equal(
     statuses,
-    c("start", "start", "update", "completed", "update", "completed")
+    c("running", "running", "running", "completed", "running", "completed")
   )
   levels <- vapply(captured, function(m) m[["level"]], character(1L))
-  expect_true(all(levels == "progress"))
+  expect_true(all(levels == "info"))
   # id override and parent chaining
   expect_equal(captured[[2L]][["node_id"]], "node42")
   expect_equal(captured[[2L]][["parent_id"]], captured[[1L]][["node_id"]])
@@ -598,10 +604,10 @@ test_that("sink update events are throttled; begin/end/final always fire", {
       progress_end(h)
     }
   )
-  statuses <- vapply(captured, function(m) m[["status"]], character(1L))
+  phases <- vapply(captured, function(m) m[["phase"]], character(1L))
   # 5 throttled updates dropped; forced update, final-total update, and
   # begin/end all fire.
-  expect_equal(statuses, c("start", "update", "update", "completed"))
+  expect_equal(phases, c("start", "update", "update", "end"))
   expect_equal(captured[[3L]][["current"]], 10L)
 })
 
@@ -706,7 +712,7 @@ test_that("ending a non-top handle auto-closes nested handles as aborted", {
     character(1L)
   )
   # Inner aborts before outer completes.
-  expect_equal(statuses, c("start", "start", "aborted", "completed"))
+  expect_equal(statuses, c("running", "running", "aborted", "completed"))
   expect_equal(labels, c("Outer", "Inner", "Inner", "Outer"))
   expect_length(.state[["progress_stack"]], 0L)
 })
@@ -789,7 +795,7 @@ test_that("nested progress_lapply() chains parent ids", {
       output_type = "plain"
     )
   )
-  starts <- Filter(function(m) m[["status"]] == "start", captured)
+  starts <- Filter(function(m) m[["phase"]] == "start", captured)
   expect_length(starts, 3L)
   outer_id <- starts[[1L]][["node_id"]]
   expect_true(is.na(starts[[1L]][["parent_id"]]))

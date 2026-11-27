@@ -134,8 +134,9 @@ glyph_times <- "\u00D7" # multiplication sign (completed-children chain)
 #' hands it to `.msg_to_sink()`. Fires regardless of verbosity.
 #'
 #' @param handle `rtemis_progress` handle.
-#' @param status Character: `"start"`, `"update"`, `"completed"`, `"failed"`, or
-#'   `"aborted"`.
+#' @param phase Character: `"start"`, `"update"`, or `"end"`.
+#' @param status Character: `"running"`, or at the end `"completed"`,
+#'   `"failed"`, or `"aborted"`.
 #'
 #' @return Logical: TRUE if a sink consumed the event, FALSE if no sink is
 #'   registered.
@@ -143,14 +144,15 @@ glyph_times <- "\u00D7" # multiplication sign (completed-children chain)
 #' @author EDG
 #' @keywords internal
 #' @noRd
-.progress_to_sink <- function(handle, status) {
+.progress_to_sink <- function(handle, phase, status = "running") {
   counts <- .progress_counts(handle[["current"]], handle[["total"]])
   .msg_to_sink(
     text = paste0(handle[["label"]], " ", counts),
     caller = NA_character_,
     ts = datetime(),
-    level = "progress",
+    level = if (identical(status, "failed")) "error" else "info",
     fields = list(
+      phase = phase,
       node_id = handle[["id"]],
       parent_id = handle[["parent_id"]],
       kind = handle[["kind"]],
@@ -818,7 +820,7 @@ progress_end <- function(handle, status = c("completed", "failed", "aborted")) {
       .progress_record_child(parent, handle, status)
     }
   }
-  if (.progress_to_sink(handle, status)) {
+  if (.progress_to_sink(handle, "end", status)) {
     return(invisible(NULL))
   }
   if (handle[["v"]] >= 1L) {

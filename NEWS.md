@@ -1,6 +1,8 @@
 # rtemis.core 0.5.0
 
-- `progress_end()` takes the status `"completed"`, `"failed"`, or `"aborted"`, and the progress events of the message sink carry the same words; a completed run's line reads `completed in`.
+- `progress_end()` takes the status `"completed"`, `"failed"`, or `"aborted"`; a completed run's line reads `completed in`.
+- The events of the message sink take one meaning for each field: `level` is the severity (`"info"`, `"warning"`, `"error"`); `phase` is `"start"`, `"update"`, or `"end"`; a progress event's `status` is `"running"`, `"completed"`, `"failed"`, or `"aborted"`; `kind` is the node's kind.
+- `msgend()` replaces `msgdone()`.
 - The `prop_*` factories follow one grammar: one factory per JSON Schema node, one argument per keyword, and containers by composition.
 - New structural factories: `prop_array()`, `prop_map()`, `prop_struct()`, `prop_table()`, `prop_factor()`, `prop_union()`, `prop_matrix()`, `prop_instance()`, and `prop_any()`.
 - New `prop_datetime()` declares a `POSIXct` date-time, written as an RFC 3339 string in UTC.
