@@ -2,13 +2,13 @@
 
 # Internal package state. `msg_sink` holds the optional message sink (NULL =
 # console output, the default). When set to a function,
-# msg()/msg0()/msgstart()/msgdone() route their structured output through it
+# msg()/msg0()/msgstart()/msgend() route their structured output through it
 # instead of writing to the console. Used by `rtemis.server` to forward
 # training messages over a WebSocket. See `set_msg_sink()`.
 .rtemis_core_state <- new.env(parent = emptyenv())
 .rtemis_core_state[["msg_sink"]] <- NULL
 # `line_open` tracks whether the console cursor is parked mid-line by a
-# `msgstart()` that has not yet been closed. `msgdone()` closes such a line in
+# `msgstart()` that has not yet been closed. `msgend()` closes such a line in
 # place (appending the checkmark); any other console writer (`msg()`, `msg0()`)
 # breaks to a fresh line first, so an error stamp emitted via `abort()` after a
 # `msgstart()` never collides with the pending text. Only the console path
@@ -122,7 +122,7 @@ datetime <- function(datetime_format = "%Y-%m-%d %H:%M:%S") {
 
 #' Dispatch to the registered message sink, if any
 #'
-#' Internal helper used by `msg()`, `msg0()`, `msgstart()`, `msgdone()`.
+#' Internal helper used by `msg()`, `msg0()`, `msgstart()`, `msgend()`.
 #' Returns TRUE if a sink consumed the event (caller should skip the console
 #' output path), FALSE if no sink is registered (caller should write to console
 #' as usual).
@@ -130,9 +130,10 @@ datetime <- function(datetime_format = "%Y-%m-%d %H:%M:%S") {
 #' @param text Character: the formatted message text (no datetime prefix).
 #' @param caller Character or NA: calling function name from `format_caller()`.
 #' @param ts Character: formatted timestamp from `datetime()`.
-#' @param level Character: one of `"info"`, `"start"`, `"done"`, `"progress"`.
-#' @param fields List: additional fields appended to the envelope (e.g. the
-#'   progress fields `node_id`/`parent_id`/`kind`/`status`/`current`/`total`).
+#' @param level Character: the severity, `"info"`, `"warning"`, or `"error"`.
+#' @param fields List: additional fields appended to the envelope: `phase`
+#'   (`"start"`, `"update"`, or `"end"`), and the fields of a progress or node
+#'   event (`node_id`/`parent_id`/`kind`/`status`/`current`/`total`).
 #'
 #' @return Logical scalar.
 #'
@@ -422,9 +423,9 @@ pad_string <- function(x, target = 17, char = " ") {
 #' @inheritParams msg
 #'
 #' @details
-#' Avoid `msgstart()`/`msgdone()` pairs that span [progress_update()] calls:
+#' Avoid `msgstart()`/`msgend()` pairs that span [progress_update()] calls:
 #' a progress redraw closes the pending line, so the checkmark printed by
-#' `msgdone()` lands on a fresh line instead of completing the original one.
+#' `msgend()` lands on a fresh line instead of completing the original one.
 #' Prefer `msg()` for messages emitted inside progress loops.
 #'
 #' @return NULL invisibly
@@ -434,7 +435,7 @@ pad_string <- function(x, target = 17, char = " ") {
 #'
 #' @examples
 #' msgstart("Starting process...")
-#' msgdone("Process complete.")
+#' msgend()
 msgstart <- function(
   ...,
   newline_pre = FALSE,
@@ -443,7 +444,9 @@ msgstart <- function(
   txt <- Filter(Negate(is.null), list(...))
   text <- paste(txt, collapse = sep)
 
-  if (.msg_to_sink(text, NA_character_, datetime(), "start")) {
+  if (
+    .msg_to_sink(text, NA_character_, datetime(), "info", list(phase = "start"))
+  ) {
     return(invisible(NULL))
   }
 
@@ -457,7 +460,9 @@ msgstart <- function(
 }
 
 
-#' msgdone
+#' msgend
+#'
+#' Ends the line that [msgstart()] opened, with a checkmark and the caller.
 #'
 #' @inheritParams msg
 #'
@@ -468,14 +473,14 @@ msgstart <- function(
 #'
 #' @examples
 #' msgstart("Starting process...")
-#' msgdone("Process complete")
-msgdone <- function(caller = NULL, call_depth = 1, caller_id = 1, sep = " ") {
+#' msgend()
+msgend <- function(caller = NULL, call_depth = 1, caller_id = 1, sep = " ") {
   if (is.null(caller)) {
     call_stack <- as.list(sys.calls())
     caller <- format_caller(call_stack, call_depth, caller_id)
   }
 
-  if (.msg_to_sink("done", caller, datetime(), "done")) {
+  if (.msg_to_sink("", caller, datetime(), "info", list(phase = "end"))) {
     return(invisible(NULL))
   }
 
@@ -491,7 +496,7 @@ msgdone <- function(caller = NULL, call_depth = 1, caller_id = 1, sep = " ") {
 
 #' Set the rtemis message sink
 #'
-#' When set, `msg()`, `msg0()`, `msgstart()`, and `msgdone()` forward their
+#' When set, `msg()`, `msg0()`, `msgstart()`, and `msgend()` forward their
 #' structured output through `sink` instead of writing to the R console. Used
 #' by `rtemis.server` to capture training-time messages and forward them over a
 #' WebSocket connection. Pass `NULL` to restore default console output.
@@ -503,20 +508,22 @@ msgdone <- function(caller = NULL, call_depth = 1, caller_id = 1, sep = " ") {
 #' - `caller`: character or `NA`. Calling function as identified by
 #'   `format_caller()`.
 #' - `ts`: character. Formatted timestamp (`"%Y-%m-%d %H:%M:%S"`).
-#' - `level`: character. One of `"info"` (`msg`/`msg0`), `"start"`
-#'   (`msgstart`), `"done"` (`msgdone`), or `"progress"`
-#'   ([progress_begin()] / [progress_update()] / [progress_end()]).
+#' - `level`: character. The severity: `"info"`, `"warning"`, or `"error"`.
+#' - `phase`: character, where the message marks a moment of work: `"start"`
+#'   ([msgstart()], [progress_begin()]), `"update"` ([progress_update()]), or
+#'   `"end"` ([msgend()], [progress_end()]); absent for [msg()] and [msg0()].
 #'
 #' Producers may include **additional** fields in the list, which sinks should
 #' ignore when not understood. In particular, the progress API in this package
 #' and `rtemis`'s training observability
-#' emit execution-graph node events through the sink with these extra fields:
+#' emit execution-graph node events through the sink with these extra fields,
+#' by which a sink tells them from other messages:
 #'
 #' - `node_id`: character. Unique id of the execution-graph node.
 #' - `parent_id`: character or `NA`. Parent node id (for nesting).
 #' - `kind`: character. Node kind (e.g. `"tune"`, `"grid_cell"`, `"train_alg"`).
-#' - `status`: character. `"start"`, `"update"`, `"done"`, `"error"`, or
-#'   `"aborted"`.
+#' - `status`: character. `"running"` at the phases `"start"` and `"update"`,
+#'   and `"completed"`, `"failed"`, or `"aborted"` at the phase `"end"`.
 #' - `current`, `total`: integer or `NA`. Progress counters.
 #' - `label`: character. Display label without the counts (e.g. `"Tuning"`).
 #'   `text` is the label and counts already composed for display; a sink that
@@ -593,7 +600,7 @@ get_msg_sink <- function() {
 #' with_msg_sink(
 #'   function(m) captured[[length(captured) + 1L]] <<- m,
 #'   {
-#'     # any msg() / msg0() / msgstart() / msgdone() calls in here are captured
+#'     # any msg() / msg0() / msgstart() / msgend() calls in here are captured
 #'   }
 #' )
 with_msg_sink <- function(sink, code) {

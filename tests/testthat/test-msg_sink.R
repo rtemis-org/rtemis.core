@@ -80,7 +80,7 @@ test_that("with_msg_sink() preserves a previously set outer sink", {
 })
 
 
-# msg() / msg0() / msgstart() / msgdone() routing ----
+# msg() / msg0() / msgstart() / msgend() routing ----
 test_that("msg() emits a console message when no sink is set", {
   on.exit(set_msg_sink(NULL), add = TRUE)
   set_msg_sink(NULL)
@@ -114,7 +114,7 @@ test_that("msg0() routes to the sink with sep = ''", {
   expect_equal(captured[[1L]][["level"]], "info")
 })
 
-test_that("msgstart() routes to the sink with level = 'start'", {
+test_that("msgstart() routes to the sink with the phase 'start'", {
   captured <- list()
   with_msg_sink(
     function(m) captured[[length(captured) + 1L]] <<- m,
@@ -124,19 +124,21 @@ test_that("msgstart() routes to the sink with level = 'start'", {
   )
   expect_length(captured, 1L)
   expect_equal(captured[[1L]][["text"]], "Starting...")
-  expect_equal(captured[[1L]][["level"]], "start")
+  expect_equal(captured[[1L]][["level"]], "info")
+  expect_equal(captured[[1L]][["phase"]], "start")
 })
 
-test_that("msgdone() routes to the sink with level = 'done' and a caller", {
+test_that("msgend() routes to the sink with the phase 'end' and a caller", {
   captured <- list()
   with_msg_sink(
     function(m) captured[[length(captured) + 1L]] <<- m,
     {
-      expect_silent(msgdone())
+      expect_silent(msgend())
     }
   )
   expect_length(captured, 1L)
-  expect_equal(captured[[1L]][["level"]], "done")
+  expect_equal(captured[[1L]][["level"]], "info")
+  expect_equal(captured[[1L]][["phase"]], "end")
   # caller may be NA depending on test harness call stack — assert type only
   expect_true(
     is.character(captured[[1L]][["caller"]]) ||
@@ -152,13 +154,21 @@ test_that("multiple msg variants accumulate as separate sink events in order", {
       msg("one")
       msg0("two")
       msgstart("three")
-      msgdone()
+      msgend()
     }
   )
   expect_length(captured, 4L)
   expect_equal(
     vapply(captured, `[[`, character(1L), "level"),
-    c("info", "info", "start", "done")
+    c("info", "info", "info", "info")
+  )
+  expect_equal(
+    vapply(
+      captured,
+      function(m) m[["phase"]] %||% NA_character_,
+      character(1L)
+    ),
+    c(NA, NA, "start", "end")
   )
   expect_equal(captured[[1L]][["text"]], "one")
   expect_equal(captured[[2L]][["text"]], "two")

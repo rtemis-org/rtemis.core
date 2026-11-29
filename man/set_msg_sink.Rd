@@ -13,7 +13,7 @@ set_msg_sink(sink)
 Previous sink (function or \code{NULL}), invisibly.
 }
 \description{
-When set, \code{msg()}, \code{msg0()}, \code{msgstart()}, and \code{msgdone()} forward their
+When set, \code{msg()}, \code{msg0()}, \code{msgstart()}, and \code{msgend()} forward their
 structured output through \code{sink} instead of writing to the R console. Used
 by \code{rtemis.server} to capture training-time messages and forward them over a
 WebSocket connection. Pass \code{NULL} to restore default console output.
@@ -26,21 +26,23 @@ with fields
 \item \code{caller}: character or \code{NA}. Calling function as identified by
 \code{format_caller()}.
 \item \code{ts}: character. Formatted timestamp (\code{"\%Y-\%m-\%d \%H:\%M:\%S"}).
-\item \code{level}: character. One of \code{"info"} (\code{msg}/\code{msg0}), \code{"start"}
-(\code{msgstart}), \code{"done"} (\code{msgdone}), or \code{"progress"}
-(\code{\link[=progress_begin]{progress_begin()}} / \code{\link[=progress_update]{progress_update()}} / \code{\link[=progress_end]{progress_end()}}).
+\item \code{level}: character. The severity: \code{"info"}, \code{"warning"}, or \code{"error"}.
+\item \code{phase}: character, where the message marks a moment of work: \code{"start"}
+(\code{\link[=msgstart]{msgstart()}}, \code{\link[=progress_begin]{progress_begin()}}), \code{"update"} (\code{\link[=progress_update]{progress_update()}}), or
+\code{"end"} (\code{\link[=msgend]{msgend()}}, \code{\link[=progress_end]{progress_end()}}); absent for \code{\link[=msg]{msg()}} and \code{\link[=msg0]{msg0()}}.
 }
 
 Producers may include \strong{additional} fields in the list, which sinks should
 ignore when not understood. In particular, the progress API in this package
 and \code{rtemis}'s training observability
-emit execution-graph node events through the sink with these extra fields:
+emit execution-graph node events through the sink with these extra fields,
+by which a sink tells them from other messages:
 \itemize{
 \item \code{node_id}: character. Unique id of the execution-graph node.
 \item \code{parent_id}: character or \code{NA}. Parent node id (for nesting).
 \item \code{kind}: character. Node kind (e.g. \code{"tune"}, \code{"grid_cell"}, \code{"train_alg"}).
-\item \code{status}: character. \code{"start"}, \code{"update"}, \code{"done"}, \code{"error"}, or
-\code{"aborted"}.
+\item \code{status}: character. \code{"running"} at the phases \code{"start"} and \code{"update"},
+and \code{"completed"}, \code{"failed"}, or \code{"aborted"} at the phase \code{"end"}.
 \item \code{current}, \code{total}: integer or \code{NA}. Progress counters.
 \item \code{label}: character. Display label without the counts (e.g. \code{"Tuning"}).
 \code{text} is the label and counts already composed for display; a sink that

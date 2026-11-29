@@ -269,14 +269,14 @@ for (context in c("noninteractive", "knitr")) {
       )
     })
     expect_identical(result, list(list(1L, 2L, 3L), list(2L, 4L, 6L)))
-    expect_equal(sum(grepl("done in", msgs, fixed = TRUE)), 1L)
+    expect_equal(sum(grepl("completed in", msgs, fixed = TRUE)), 1L)
     raw <- paste(msgs, collapse = "")
     expect_false(grepl("\r", raw, fixed = TRUE))
     expect_match(raw, "\033[", fixed = TRUE)
     expect_match(strip_ansi(raw), "Retained message", fixed = TRUE)
     expect_match(
       strip_ansi(raw),
-      paste0("Outer 2/2 ", times, " Tuning 3/3 done in"),
+      paste0("Outer 2/2 ", times, " Tuning 3/3 completed in"),
       fixed = TRUE
     )
     expect_identical(.state[["progress_spinner_frame"]], 0L)
@@ -306,8 +306,12 @@ test_that("knitted noninteractive runs retain structured progress events", {
   })
   expect_identical(result, list(1L, 2L))
   expect_identical(
+    vapply(events, function(event) event[["phase"]], character(1L)),
+    c("start", "update", "update", "end")
+  )
+  expect_identical(
     vapply(events, function(event) event[["status"]], character(1L)),
-    c("start", "update", "update", "done")
+    c("running", "running", "running", "completed")
   )
   expect_equal(events[[4L]][["current"]], 2L)
   expect_equal(events[[4L]][["total"]], 2L)
@@ -332,7 +336,7 @@ test_that("ansi mode rewrites one status line and prints a completion line", {
   expect_match(raw, "\r", fixed = TRUE)
   expect_match(stripped, "Work 1/2", fixed = TRUE)
   expect_match(stripped, "Work 2/2", fixed = TRUE)
-  expect_match(stripped, "done in", fixed = TRUE)
+  expect_match(stripped, "completed in", fixed = TRUE)
   expect_length(.state[["progress_stack"]], 0L)
   expect_false(.state[["progress_visible"]])
 })
@@ -358,9 +362,9 @@ test_that("inner progress_end() does not print a completion line in ansi mode", 
     paste0("Outer 1/2 ", sep, " Inner 1/2"),
     fixed = TRUE
   )
-  # Only the outermost end prints "done in".
-  expect_length(gregexpr("done in", stripped, fixed = TRUE)[[1L]], 1L)
-  expect_match(stripped, "Outer 2/2 done in", fixed = TRUE)
+  # Only the outermost end prints "completed in".
+  expect_length(gregexpr("completed in", stripped, fixed = TRUE)[[1L]], 1L)
+  expect_match(stripped, "Outer 2/2 completed in", fixed = TRUE)
 })
 
 
@@ -377,7 +381,7 @@ test_that("plain mode prints begin and completion lines, no line rewriting", {
   stripped <- strip_ansi(raw)
   expect_false(grepl("\r", raw, fixed = TRUE))
   expect_match(stripped, "Work started (total: 2)", fixed = TRUE)
-  expect_match(stripped, "Work 2/2 done in", fixed = TRUE)
+  expect_match(stripped, "Work 2/2 completed in", fixed = TRUE)
 })
 
 test_that("plain mode reports error status", {
@@ -385,10 +389,10 @@ test_that("plain mode reports error status", {
   msgs <- capture_messages({
     h <- progress_begin(2L, label = "Work", output_type = "plain")
     progress_update(h)
-    progress_end(h, status = "error")
+    progress_end(h, status = "failed")
   })
   stripped <- strip_ansi(paste(msgs, collapse = ""))
-  expect_match(stripped, "Work 1/2 error after", fixed = TRUE)
+  expect_match(stripped, "Work 1/2 failed after", fixed = TRUE)
 })
 
 test_that("verbosity 0 silences console output", {
@@ -500,13 +504,15 @@ test_that("progress events emit enriched sink envelopes with parent chaining", {
     })
   )
   expect_length(captured, 6L)
+  phases <- vapply(captured, function(m) m[["phase"]], character(1L))
+  expect_equal(phases, c("start", "start", "update", "end", "update", "end"))
   statuses <- vapply(captured, function(m) m[["status"]], character(1L))
   expect_equal(
     statuses,
-    c("start", "start", "update", "done", "update", "done")
+    c("running", "running", "running", "completed", "running", "completed")
   )
   levels <- vapply(captured, function(m) m[["level"]], character(1L))
-  expect_true(all(levels == "progress"))
+  expect_true(all(levels == "info"))
   # id override and parent chaining
   expect_equal(captured[[2L]][["node_id"]], "node42")
   expect_equal(captured[[2L]][["parent_id"]], captured[[1L]][["node_id"]])
@@ -598,10 +604,10 @@ test_that("sink update events are throttled; begin/end/final always fire", {
       progress_end(h)
     }
   )
-  statuses <- vapply(captured, function(m) m[["status"]], character(1L))
+  phases <- vapply(captured, function(m) m[["phase"]], character(1L))
   # 5 throttled updates dropped; forced update, final-total update, and
   # begin/end all fire.
-  expect_equal(statuses, c("start", "update", "update", "done"))
+  expect_equal(phases, c("start", "update", "update", "end"))
   expect_equal(captured[[3L]][["current"]], 10L)
 })
 
@@ -657,7 +663,7 @@ test_that("plain completion line uses an unformatted glyph", {
   raw <- paste(msgs, collapse = "")
   # The success glyph must carry no ANSI codes of its own: it must sit
   # directly against the label in the raw (unstripped) output.
-  expect_match(raw, "✔ Plain 2/2 done in", fixed = TRUE)
+  expect_match(raw, "✔ Plain 2/2 completed in", fixed = TRUE)
 })
 
 test_that("update clamps to [0, total] and no-ops on closed handles", {
@@ -706,7 +712,7 @@ test_that("ending a non-top handle auto-closes nested handles as aborted", {
     character(1L)
   )
   # Inner aborts before outer completes.
-  expect_equal(statuses, c("start", "start", "aborted", "done"))
+  expect_equal(statuses, c("running", "running", "aborted", "completed"))
   expect_equal(labels, c("Outer", "Inner", "Inner", "Outer"))
   expect_length(.state[["progress_stack"]], 0L)
 })
@@ -764,7 +770,7 @@ test_that("progress_lapply() ends with error status when fn throws", {
     )
   )
   statuses <- vapply(captured, function(m) m[["status"]], character(1L))
-  expect_equal(statuses[[length(statuses)]], "error")
+  expect_equal(statuses[[length(statuses)]], "failed")
   expect_length(.state[["progress_stack"]], 0L)
 })
 
@@ -789,7 +795,7 @@ test_that("nested progress_lapply() chains parent ids", {
       output_type = "plain"
     )
   )
-  starts <- Filter(function(m) m[["status"]] == "start", captured)
+  starts <- Filter(function(m) m[["phase"]] == "start", captured)
   expect_length(starts, 3L)
   outer_id <- starts[[1L]][["node_id"]]
   expect_true(is.na(starts[[1L]][["parent_id"]]))
@@ -814,7 +820,7 @@ test_that("completion line chains uniformly completed nested loops", {
   stripped <- strip_ansi(paste(msgs, collapse = ""))
   expect_match(
     stripped,
-    paste0("Outer 2/2 ", times, " Inner 3/3 done in"),
+    paste0("Outer 2/2 ", times, " Inner 3/3 completed in"),
     fixed = TRUE
   )
 })
@@ -846,7 +852,7 @@ test_that("completion chain extends recursively to deeper nesting", {
   stripped <- strip_ansi(paste(msgs, collapse = ""))
   expect_match(
     stripped,
-    paste0("A 2/2 ", times, " B 2/2 ", times, " C 3/3 done in"),
+    paste0("A 2/2 ", times, " B 2/2 ", times, " C 3/3 completed in"),
     fixed = TRUE
   )
 })
@@ -869,7 +875,7 @@ test_that("completion chain is omitted when inner totals vary", {
     )
   )
   stripped <- strip_ansi(paste(msgs, collapse = ""))
-  expect_match(stripped, "Outer 2/2 done in", fixed = TRUE)
+  expect_match(stripped, "Outer 2/2 completed in", fixed = TRUE)
   expect_false(grepl(
     paste0("Outer 2/2 ", times),
     stripped,
@@ -888,7 +894,7 @@ test_that("completion chain is omitted when a child does not complete", {
     progress_end(outer)
   })
   stripped <- strip_ansi(paste(msgs, collapse = ""))
-  expect_match(stripped, "Outer 1/1 done in", fixed = TRUE)
+  expect_match(stripped, "Outer 1/1 completed in", fixed = TRUE)
   expect_false(grepl(times, stripped, fixed = TRUE))
 })
 
@@ -899,12 +905,12 @@ test_that("completion chain is omitted when a child errors or aborts", {
     inner <- progress_begin(2L, label = "Inner", output_type = "plain")
     progress_update(inner)
     progress_update(inner)
-    progress_end(inner, status = "error")
+    progress_end(inner, status = "failed")
     progress_update(outer)
     progress_end(outer)
   })
   stripped <- strip_ansi(paste(msgs, collapse = ""))
-  expect_match(stripped, "Outer 1/1 done in", fixed = TRUE)
+  expect_match(stripped, "Outer 1/1 completed in", fixed = TRUE)
   expect_false(grepl(times, stripped, fixed = TRUE))
 })
 
@@ -922,7 +928,7 @@ test_that("completion chain is omitted for heterogeneous sibling labels", {
     progress_end(outer)
   })
   stripped <- strip_ansi(paste(msgs, collapse = ""))
-  expect_match(stripped, "Outer 1/1 done in", fixed = TRUE)
+  expect_match(stripped, "Outer 1/1 completed in", fixed = TRUE)
   expect_false(grepl(times, stripped, fixed = TRUE))
 })
 
@@ -955,7 +961,7 @@ test_that("message() from fn clears the status line and prints intact", {
   # the handler must not react to our own frame writes.
   expect_length(clear_idx, 2L)
   stripped <- strip_ansi(paste(msgs, collapse = ""))
-  expect_match(stripped, "Work 2/2 done in", fixed = TRUE)
+  expect_match(stripped, "Work 2/2 completed in", fixed = TRUE)
 })
 
 test_that("warning() from fn clears the status line", {
