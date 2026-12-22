@@ -7,6 +7,8 @@
 #   prop_float / prop_bag / prop_const
 #   optional / enum / optional_logical_scalar
 #   check_optional_*
+#   compat_progress_status
+#   compat_theme_colors / compat_export / compat_call / compat_a3
 #
 # Names kept for package versions on CRAN that call them (rule: "Names kept for
 # released dependents"). Each builds the declaration of its canonical form, or
@@ -31,6 +33,7 @@
 #' - `optional_logical_scalar`: `prop_boolean(nullable = TRUE)`, without a
 #'   declaration.
 #' - `check_optional_<x>()`: `check_nullable_<x>()`.
+#' - `msgdone()`: [msgend()].
 #'
 #' @param default Default value, a quoted call, or NULL.
 #' @param min,max Numeric or NULL: Inclusive bounds.
@@ -46,11 +49,12 @@
 #' @param x Value to check.
 #' @param lower,upper Numeric: Inclusive bounds.
 #' @param arg_name Character: Argument name to use in error messages.
+#' @inheritParams msg
 #'
 #' @return `prop_float()`, `prop_bag()`, `prop_const()`, and `enum()`: S7
 #'   property. `optional()`: S7 union. `optional_logical_scalar`: S7 property.
 #'   `check_optional_*()`: called for side effects; throws an error if checks
-#'   fail.
+#'   fail. `msgdone()`: NULL, invisibly.
 #'
 #' @name rtemis.core-compat
 #' @keywords internal
@@ -264,3 +268,136 @@ check_optional_pos_double_vector <- check_nullable_pos_double_vector
 #' @rdname rtemis.core-compat
 #' @export
 check_optional_nonneg_double_vector <- check_nullable_nonneg_double_vector
+
+
+# %% compat_progress_status ----
+#' Status of `progress_end()` under its released names
+#'
+#' `"done"` is `"completed"` and `"error"` is `"failed"`: rtemis 1.4.3 calls
+#' [progress_end()] with them.
+#'
+#' @param status Character: Status given to [progress_end()].
+#'
+#' @return Character: `status`, under its current name.
+#'
+#' @author EDG
+#' @keywords internal
+#' @noRd
+compat_progress_status <- function(status) {
+  if (identical(status, "done")) {
+    return("completed")
+  }
+  if (identical(status, "error")) {
+    return("failed")
+  }
+  status
+} # /rtemis.core::compat_progress_status
+
+
+# %% rtemis.core-bridge ----
+#' Bridges between package versions
+#'
+#' Temporary functions that let a package run with both the released and the
+#' next version of another package, so that each reaches CRAN without breaking
+#' the other.
+#'
+#' - `compat_theme_colors()` reads the colors of an `rtemis.draw::Theme`:
+#'   `bg_color` and `fg_color` from rtemis.draw 0.6.0, `background_color` and
+#'   `text_style` in 0.5.4. Remove when rtemis requires rtemis.draw 0.6.0.
+#' - `compat_export()` returns a function that a released version of `package`
+#'   may lack, and aborts with the version to install when it is absent. Remove
+#'   when rtemis requires rtemis.draw 0.6.0.
+#' - `compat_call()` calls `fn` with the elements of `args` that name its
+#'   arguments, and omits the others. Remove when rtemis requires rtemis.draw
+#'   0.6.0.
+#' - `compat_a3()` gives rtemis.a3 0.6.1 annotations the form of 0.7.0: an
+#'   index is an integer vector or matrix, and a variant a list with `position`
+#'   first. Remove when rtemis.draw requires rtemis.a3 0.7.0.
+#'
+#' @param theme `rtemis.draw::Theme` object.
+#' @param package Character: Package name.
+#' @param name Character: Name of an exported function.
+#' @param version Character: First version of `package` that exports `name`.
+#' @param fn Function without a `...` argument.
+#' @param args Named list: Arguments for `fn`.
+#' @param x Annotation index, variant, or list of annotations.
+#'
+#' @return `compat_theme_colors()`: Named list of the `bg` and `fg` colors.
+#'   `compat_export()`: function. `compat_call()`: the value of `fn`.
+#'   `compat_a3()`: `x` in the form of rtemis.a3 0.7.0.
+#'
+#' @name rtemis.core-bridge
+#' @keywords internal
+#' @author EDG
+NULL
+
+
+#' @rdname rtemis.core-bridge
+#' @export
+compat_theme_colors <- function(theme) {
+  colors <- if (prop_exists(theme, "bg_color")) {
+    list(bg = prop(theme, "bg_color"), fg = prop(theme, "fg_color"))
+  } else {
+    list(
+      bg = prop(theme, "background_color"),
+      fg = prop(prop(theme, "text_style"), "color")
+    )
+  }
+  if (is.null(colors[["bg"]]) || is.null(colors[["fg"]])) {
+    abort(
+      "`theme` must set a background and a text color; ",
+      "use rtemis.draw::theme_light() or rtemis.draw::theme_dark().",
+      class = c("rtemis_value_error", "rtemis_input_error")
+    )
+  }
+  colors
+} # /rtemis.core::compat_theme_colors
+
+
+#' @rdname rtemis.core-bridge
+#' @export
+compat_export <- function(package, name, version) {
+  if (!name %in% getNamespaceExports(package)) {
+    abort(
+      "`",
+      package,
+      "::",
+      name,
+      "()` requires ",
+      package,
+      " ",
+      version,
+      " or later; version ",
+      getNamespaceVersion(package)[["version"]],
+      " is installed.",
+      class = c("rtemis_dependency_error", "rtemis_input_error")
+    )
+  }
+  getExportedValue(package, name)
+} # /rtemis.core::compat_export
+
+
+#' @rdname rtemis.core-bridge
+#' @export
+compat_call <- function(fn, args) {
+  do.call(fn, args[names(args) %in% names(formals(fn))])
+} # /rtemis.core::compat_call
+
+
+#' @rdname rtemis.core-bridge
+#' @export
+compat_a3 <- function(x) {
+  if (S7_inherits(x)) {
+    if (prop_exists(x, "data")) {
+      return(prop(x, "data"))
+    }
+    if (prop_exists(x, "position")) {
+      return(c(list(position = prop(x, "position")), prop(x, "info")))
+    }
+    return(x)
+  }
+  if (is.list(x) && !is.data.frame(x)) {
+    x[] <- lapply(x, compat_a3)
+  }
+  x
+} # /rtemis.core::compat_a3

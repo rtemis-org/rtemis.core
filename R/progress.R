@@ -784,6 +784,7 @@ progress_update <- function(
 #' progress_update(h)
 #' progress_end(h)
 progress_end <- function(handle, status = c("completed", "failed", "aborted")) {
+  status <- compat_progress_status(status)
   status <- match.arg(status)
   if (!inherits(handle, "rtemis_progress")) {
     abort(
