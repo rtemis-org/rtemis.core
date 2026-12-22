@@ -368,7 +368,7 @@ compat_export <- function(package, name, version) {
       " ",
       version,
       " or later; version ",
-      getNamespaceVersion(package)[["version"]],
+      as.character(getNamespaceVersion(package)),
       " is installed.",
       class = c("rtemis_dependency_error", "rtemis_input_error")
     )
