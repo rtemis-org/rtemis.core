@@ -2,7 +2,8 @@
 
 - `progress_end()` takes the status `"completed"`, `"failed"`, or `"aborted"`; a completed run's line reads `completed in`.
 - The events of the message sink take one meaning for each field: `level` is the severity (`"info"`, `"warning"`, `"error"`); `phase` is `"start"`, `"update"`, or `"end"`; a progress event's `status` is `"running"`, `"completed"`, `"failed"`, or `"aborted"`; `kind` is the node's kind.
-- `msgend()` replaces `msgdone()`.
+- `msgend()` replaces `msgdone()`, which remains for released callers, as do the `progress_end()` statuses `"done"` and `"error"`.
+- New `compat_theme_colors()`, `compat_export()`, `compat_call()`, and `compat_a3()`, temporary functions that let rtemis and rtemis.draw run with the released and the next version of the packages they use.
 - The `prop_*` factories follow one grammar: one factory per JSON Schema node, one argument per keyword, and containers by composition.
 - New structural factories: `prop_array()`, `prop_map()`, `prop_struct()`, `prop_table()`, `prop_factor()`, `prop_union()`, `prop_matrix()`, `prop_instance()`, and `prop_any()`.
 - New `prop_datetime()` declares a `POSIXct` date-time, written as an RFC 3339 string in UTC.

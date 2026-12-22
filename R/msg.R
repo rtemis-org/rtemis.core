@@ -491,6 +491,11 @@ msgend <- function(caller = NULL, call_depth = 1, caller_id = 1, sep = " ") {
   .rtemis_core_state[["line_open"]] <- FALSE
 }
 
+# Kept for released dependents; here because `compat.R` loads before this file.
+#' @rdname rtemis.core-compat
+#' @export
+msgdone <- msgend
+
 
 # %% Message sink API ---------------------------------------------------------
 
